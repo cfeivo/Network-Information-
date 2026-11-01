@@ -4,290 +4,572 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0F172A"
+    android:background="#F0F2F6"
+    android:fitsSystemWindows="true"
     tools:context=".MainActivity">
 
-    <!-- 主体滚动区域 -->
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:fillViewport="true">
+        android:clipToPadding="false"
+        android:fillViewport="true"
+        android:overScrollMode="never">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingHorizontal="16dp"
-            android:paddingBottom="40dp">
+            android:paddingTop="14dp"
+            android:paddingBottom="24dp">
 
-            <!-- 1. 页面大标题：网络信息 -->
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="96dp"
-                android:layout_marginBottom="16dp"
-                android:gravity="center"
-                android:text="网络信息"
-                android:textColor="#FFFFFF"
-                android:textSize="22sp"
-                android:textStyle="bold" />
-
-            <!-- 2. 核心网络信息卡片 -->
+            <!-- 1. 卡片一：核心看板 -->
             <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardIpInfo"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                app:cardBackgroundColor="#1AFFFFFF"
-                app:cardCornerRadius="16dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
+                app:cardBackgroundColor="#FFFFFF"
+                app:cardCornerRadius="24dp"
                 app:cardElevation="0dp"
-                app:strokeColor="#33FFFFFF"
+                app:strokeColor="#E2E8F0"
                 app:strokeWidth="1dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:paddingHorizontal="16dp"
-                    android:paddingVertical="16dp">
+                    android:paddingHorizontal="18dp"
+                    android:paddingVertical="20dp">
 
-                    <!-- IP 地址 -->
-                    <TextView
-                        android:id="@+id/tvIp"
+                    <!-- 第一行：监控状态 + 大洲(大写缩写) + 汉字国名全称 + 英文国名全称(大写简称) + 国旗 (居中显示，自适应缩放) -->
+                    <LinearLayout
+                        android:id="@+id/layoutRow1Badges"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:gravity="start|center_vertical"
-                        android:paddingVertical="4dp"
-                        android:text="🌐 IP：正在获取..."
-                        android:textColor="#FFFFFF"
-                        android:textSize="16sp" />
+                        android:gravity="center"
+                        android:orientation="horizontal">
 
-                    <!-- 归属地 -->
+                        <!-- 1. 监控状态色块 (浅绿底) -->
+                        <TextView
+                            android:id="@+id/tvServiceStatusBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_badge_rounded"
+                            android:backgroundTint="#DCFCE7"
+                            android:paddingHorizontal="6dp"
+                            android:paddingVertical="3dp"
+                            android:singleLine="true"
+                            android:text="● 实时监控中"
+                            android:textColor="#16A34A"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <!-- 2. 大洲色块 (浅紫底) -->
+                        <TextView
+                            android:id="@+id/tvContinentBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:background="@drawable/bg_badge_rounded"
+                            android:backgroundTint="#F3E8FF"
+                            android:paddingHorizontal="6dp"
+                            android:paddingVertical="3dp"
+                            android:singleLine="true"
+                            android:text="亚洲 (AS)"
+                            android:textColor="#7E22CE"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <!-- 3. 中文国名全称色块 (浅琥珀底) -->
+                        <TextView
+                            android:id="@+id/tvCountryZhBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:background="@drawable/bg_badge_rounded"
+                            android:backgroundTint="#FEF3C7"
+                            android:paddingHorizontal="6dp"
+                            android:paddingVertical="3dp"
+                            android:singleLine="true"
+                            android:text="中国"
+                            android:textColor="#B45309"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <!-- 4. 英文国名全称与简称色块 (浅青蓝底) -->
+                        <TextView
+                            android:id="@+id/tvCountryEnBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:background="@drawable/bg_badge_rounded"
+                            android:backgroundTint="#E0F2FE"
+                            android:paddingHorizontal="6dp"
+                            android:paddingVertical="3dp"
+                            android:singleLine="true"
+                            android:text="China (CN)"
+                            android:textColor="#0369A1"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <!-- 5. 小国旗 (纯净原色，不加色块) -->
+                        <TextView
+                            android:id="@+id/tvCountryFlag"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:text="🇨🇳"
+                            android:textSize="17sp" />
+                    </LinearLayout>
+
+                    <!-- 第二行：IP地址 + ip类型 + 延迟(数据+状态) (居中显示，IPv6自适应) -->
+                    <LinearLayout
+                        android:id="@+id/layoutRow2Metrics"
+                        android:layout_width="match_parent"
+                        android:layout_height="38dp"
+                        android:layout_marginTop="14dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <!-- IP 地址大色块 (浅青天蓝底) -->
+                        <TextView
+                            android:id="@+id/tvIp"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1.6"
+                            android:background="@drawable/bg_metric_rounded"
+                            android:backgroundTint="#E0F2FE"
+                            android:ellipsize="middle"
+                            android:gravity="center"
+                            android:paddingHorizontal="4dp"
+                            android:singleLine="true"
+                            android:text="118.114.25.95"
+                            android:textColor="#0369A1"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <!-- IP 类型大色块 (浅紫底) -->
+                        <TextView
+                            android:id="@+id/tvProtocolBadge"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="0.7"
+                            android:background="@drawable/bg_metric_rounded"
+                            android:backgroundTint="#F3E8FF"
+                            android:gravity="center"
+                            android:singleLine="true"
+                            android:text="IPv4"
+                            android:textColor="#7E22CE"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold" />
+
+                        <!-- 延迟质量大色块 (自适应动态变色，数据+状态，居中显示) -->
+                        <TextView
+                            android:id="@+id/tvLatencyBadge"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1.2"
+                            android:background="@drawable/bg_metric_rounded"
+                            android:backgroundTint="#DCFCE7"
+                            android:gravity="center"
+                            android:paddingHorizontal="4dp"
+                            android:singleLine="true"
+                            android:text="122ms · 良好"
+                            android:textColor="#16A34A"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <!-- 第三行：地址 国家 + 省/州 + 市/县 · 运营商名称 -->
                     <TextView
-                        android:id="@+id/tvLocation"
+                        android:id="@+id/tvLocationAndIsp"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:gravity="start|center_vertical"
-                        android:paddingVertical="4dp"
-                        android:text="📍 归属地：正在查询..."
-                        android:textColor="#FFFFFF"
-                        android:textSize="16sp" />
+                        android:layout_marginTop="14dp"
+                        android:ellipsize="end"
+                        android:singleLine="true"
+                        android:maxLines="1"
+                        android:text="中国 四川省 成都市 · 中国电信, Chengdu · CT"
+                        android:textColor="#334155"
+                        android:textSize="13sp" />
 
-                    <!-- 运营商 -->
+                    <!-- 第四行：局域网 内网信息等 -->
                     <TextView
-                        android:id="@+id/tvIsp"
+                        android:id="@+id/tvLocalNetworkInfo"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:gravity="start|center_vertical"
-                        android:paddingVertical="4dp"
-                        android:text="🏢 运营商：--"
-                        android:textColor="#FFFFFF"
-                        android:textSize="16sp" />
+                        android:layout_marginTop="10dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="局域网: 192.168.3.141 · Wi-Fi 无线网络"
+                        android:textColor="#475569"
+                        android:textSize="13sp" />
 
-                    <!-- 网络质量行 -->
-                    <TextView
-                        android:id="@+id/tvQuality"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="start|center_vertical"
-                        android:paddingVertical="4dp"
-                        android:text="⭐ 网络质量：检测中..."
-                        android:textColor="#388E3C"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:layout_marginVertical="8dp"
-                        android:background="#1AFFFFFF" />
-
-                    <!-- 延迟与网络波动并行展示 -->
+                    <!-- 第五行：网关与数据来源 -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
                         android:orientation="horizontal"
-                        android:weightSum="2">
+                        android:gravity="center_vertical">
 
                         <TextView
-                            android:id="@+id/tvPing"
+                            android:id="@+id/tvGateway"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:paddingVertical="4dp"
-                            android:text="⚡ 延迟：--"
-                            android:textColor="#FFFFFF"
-                            android:textSize="16sp" />
+                            android:singleLine="true"
+                            android:ellipsize="end"
+                            android:text="网关: 192.168.3.1"
+                            android:textColor="#64748B"
+                            android:textSize="12sp" />
 
                         <TextView
-                            android:id="@+id/tvLoss"
-                            android:layout_width="0dp"
+                            android:id="@+id/tvGatewayAndSource"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:paddingVertical="4dp"
-                            android:text="〰️ 波动：--"
-                            android:textColor="#FFFFFF"
-                            android:textSize="16sp" />
+                            android:layout_marginStart="8dp"
+                            android:singleLine="true"
+                            android:gravity="end"
+                            android:text="智能探测"
+                            android:textColor="#64748B"
+                            android:textSize="12sp" />
                     </LinearLayout>
-
-                    <!-- API 数据源 -->
-                    <TextView
-                        android:id="@+id/tvApiSource"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="start|center_vertical"
-                        android:paddingVertical="4dp"
-                        android:text="🔗 来源：--"
-                        android:textColor="#94A3B8"
-                        android:textSize="14sp" />
 
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- 3. 第二个大标题：状态栏设置 -->
-            <TextView
+            <!-- 2. 卡片二：后台服务控制 (启动 / 停止 / 刷新) -->
+            <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:layout_marginBottom="16dp"
-                android:gravity="center"
-                android:text="状态栏设置"
-                android:textColor="#FFFFFF"
-                android:textSize="22sp"
-                android:textStyle="bold" />
+                app:cardBackgroundColor="#FFFFFF"
+                app:cardCornerRadius="24dp"
+                app:cardElevation="0dp"
+                app:strokeColor="#E2E8F0"
+                app:strokeWidth="1dp">
 
-            <!-- 4. 胶囊按钮区域 -->
-            <LinearLayout
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="18dp"
+                    android:paddingVertical="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="后台监控服务控制"
+                        android:textColor="#0F172A"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvServiceControlTip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="状态栏常驻通知与实时测速服务正在运行"
+                        android:textColor="#64748B"
+                        android:textSize="12sp" />
+
+                    <!-- 启动 / 停止 / 刷新 3 项胶囊分段按钮 -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="12dp"
+                        android:background="#F1F5F9"
+                        android:orientation="horizontal"
+                        android:padding="4dp">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnControlStart"
+                            style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:paddingHorizontal="0dp"
+                            android:text="启动"
+                            android:textColor="#FFFFFF"
+                            android:textSize="14sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="#2563EB"
+                            app:cornerRadius="20dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnControlStop"
+                            style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:paddingHorizontal="0dp"
+                            android:text="停止"
+                            android:textColor="#475569"
+                            android:textSize="14sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="@android:color/transparent"
+                            app:cornerRadius="20dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnControlRefresh"
+                            style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:paddingHorizontal="0dp"
+                            android:text="刷新"
+                            android:textColor="#475569"
+                            android:textSize="14sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="@android:color/transparent"
+                            app:cornerRadius="20dp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- 3. 卡片三：出口路由与接口分流 -->
+            <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical">
+                android:layout_marginTop="12dp"
+                app:cardBackgroundColor="#FFFFFF"
+                app:cardCornerRadius="24dp"
+                app:cardElevation="0dp"
+                app:strokeColor="#E2E8F0"
+                app:strokeWidth="1dp">
 
-                <!-- 第一行：字母 / 国旗 / 网络延迟 -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
-                    android:orientation="horizontal"
-                    android:weightSum="3">
+                    android:orientation="vertical"
+                    android:paddingHorizontal="18dp"
+                    android:paddingVertical="16dp">
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnTextMode"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="96dp"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
-                        android:paddingHorizontal="0dp"
-                        android:text="字母"
-                        android:textColor="#FFFFFF"
-                        android:textSize="18sp"
-                        app:cornerRadius="48dp"
-                        app:elevation="0dp"
-                        app:strokeColor="#33FFFFFF"
-                        app:strokeWidth="1dp" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="出口路由与接口分流"
+                        android:textColor="#0F172A"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnFlagMode"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="96dp"
-                        android:layout_marginHorizontal="3dp"
-                        android:layout_weight="1"
-                        android:paddingHorizontal="0dp"
-                        android:text="国旗"
-                        android:textColor="#FFFFFF"
-                        android:textSize="18sp"
-                        app:cornerRadius="48dp"
-                        app:elevation="0dp"
-                        app:strokeColor="#33FFFFFF"
-                        app:strokeWidth="1dp" />
+                    <TextView
+                        android:id="@+id/tvRouteTip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="直连网络请选【国内直连】；代理请选【VPS代理】"
+                        android:textColor="#64748B"
+                        android:textSize="12sp" />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnGridMode"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="96dp"
-                        android:layout_marginStart="6dp"
-                        android:layout_weight="1"
-                        android:paddingHorizontal="0dp"
-                        android:text="网络延迟"
-                        android:textColor="#FFFFFF"
-                        android:textSize="18sp"
-                        app:cornerRadius="48dp"
-                        app:elevation="0dp"
-                        app:strokeColor="#33FFFFFF"
-                        app:strokeWidth="1dp" />
+                    <!-- 智能自动 / VPS代理 / 国内直连 3 项分段胶囊按钮 -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="12dp"
+                        android:background="#F1F5F9"
+                        android:orientation="horizontal"
+                        android:padding="4dp">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnRouteAuto"
+                            style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:paddingHorizontal="0dp"
+                            android:text="智能自动"
+                            android:textColor="#FFFFFF"
+                            android:textSize="14sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="#2563EB"
+                            app:cornerRadius="20dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnRouteVps"
+                            style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:paddingHorizontal="0dp"
+                            android:text="VPS代理"
+                            android:textColor="#475569"
+                            android:textSize="14sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="@android:color/transparent"
+                            app:cornerRadius="20dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnRouteDomestic"
+                            style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:paddingHorizontal="0dp"
+                            android:text="国内直连"
+                            android:textColor="#475569"
+                            android:textSize="14sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="@android:color/transparent"
+                            app:cornerRadius="20dp" />
+                    </LinearLayout>
                 </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
 
-                <!-- 第二行：网络波动 / 开启服务 / 关闭服务 -->
+            <!-- 4. 卡片四：状态栏小图标显示模式 (含“数字”与“展示”按钮) -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                app:cardBackgroundColor="#FFFFFF"
+                app:cardCornerRadius="24dp"
+                app:cardElevation="0dp"
+                app:strokeColor="#E2E8F0"
+                app:strokeWidth="1dp">
+
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:weightSum="3">
+                    android:orientation="vertical"
+                    android:paddingHorizontal="18dp"
+                    android:paddingVertical="16dp">
 
-                    <!-- 修改为网络波动 -->
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnTextGridMode"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="96dp"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
-                        android:paddingHorizontal="0dp"
-                        android:text="网络波动"
-                        android:textColor="#FFFFFF"
-                        android:textSize="18sp"
-                        app:cornerRadius="48dp"
-                        app:elevation="0dp"
-                        app:strokeColor="#33FFFFFF"
-                        app:strokeWidth="1dp" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="状态栏显示模式"
+                        android:textColor="#0F172A"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnStart"
-                        android:layout_width="0dp"
-                        android:layout_height="96dp"
-                        android:layout_marginHorizontal="3dp"
-                        android:layout_weight="1"
-                        android:paddingHorizontal="0dp"
-                        android:text="开启服务"
-                        android:textColor="#FFFFFF"
-                        android:textSize="18sp"
-                        app:backgroundTint="#3B82F6"
-                        app:cornerRadius="48dp"
-                        app:elevation="0dp" />
+                    <TextView
+                        android:id="@+id/tvModeTip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="双字符延迟大字显示：100ms以内/A为浅绿，B浅蓝，C浅粉，D浅红"
+                        android:textColor="#64748B"
+                        android:textSize="12sp" />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnStop"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="96dp"
-                        android:layout_marginStart="6dp"
-                        android:layout_weight="1"
-                        android:paddingHorizontal="0dp"
-                        android:text="关闭服务"
-                        android:textColor="#94A3B8"
-                        android:textSize="18sp"
-                        app:cornerRadius="48dp"
-                        app:elevation="0dp"
-                        app:strokeColor="#33FFFFFF"
-                        app:strokeWidth="1dp" />
+                    <!-- 字母 / 国旗 / 色块 / 数字 / 展示 5 项分段胶囊按钮 -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="12dp"
+                        android:background="#F1F5F9"
+                        android:orientation="horizontal"
+                        android:padding="4dp">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnModeText"
+                            style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:paddingHorizontal="0dp"
+                            android:text="字母"
+                            android:textColor="#475569"
+                            android:textSize="14sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="@android:color/transparent"
+                            app:cornerRadius="20dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnModeFlag"
+                            style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_marginStart="3dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:paddingHorizontal="0dp"
+                            android:text="国旗"
+                            android:textColor="#475569"
+                            android:textSize="14sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="@android:color/transparent"
+                            app:cornerRadius="20dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnModeGrid"
+                            style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_marginStart="3dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:paddingHorizontal="0dp"
+                            android:text="色块"
+                            android:textColor="#475569"
+                            android:textSize="14sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="@android:color/transparent"
+                            app:cornerRadius="20dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnModeNumber"
+                            style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_marginStart="3dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:paddingHorizontal="0dp"
+                            android:text="数字"
+                            android:textColor="#FFFFFF"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="#2563EB"
+                            app:cornerRadius="20dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnModeShow"
+                            style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_marginStart="3dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:paddingHorizontal="0dp"
+                            android:text="展示"
+                            android:textColor="#475569"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="@android:color/transparent"
+                            app:cornerRadius="20dp" />
+                    </LinearLayout>
                 </LinearLayout>
-
-            </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
 
         </LinearLayout>
     </ScrollView>
-
-    <!-- 5. 右下角作者标识 -->
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|end"
-        android:layout_marginEnd="16dp"
-        android:layout_marginBottom="10dp"
-        android:text="cf"
-        android:textColor="#475569"
-        android:textSize="12sp"
-        android:textStyle="italic" />
 
 </FrameLayout>

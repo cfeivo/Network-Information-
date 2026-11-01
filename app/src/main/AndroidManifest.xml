@@ -5,16 +5,17 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- 前台服务与通知权限 -->
+    <!-- 前台服务与通知权限 (Android 14+ 权威标准: dataSync 与 specialUse 声明及 justification) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="true"
         android:usesCleartextTraffic="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="Network Information"
+        android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.MaterialComponents.DayNight.NoActionBar">
@@ -28,12 +29,58 @@
             </intent-filter>
         </activity>
 
-        <!-- 后台常驻服务声明 -->
+        <!-- 后台常驻服务声明：dataSync 与 specialUse 权威声明及 justification 属性 -->
         <service
             android:name=".NetworkMonitorService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="dataSync|specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Realtime network routing and connection monitor" />
+        </service>
+
+        <!-- 桌面小组件 1：极简透明款 -->
+        <receiver
+            android:name=".NetworkWidgetProvider"
+            android:label="网络状态 · 极简透明"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.networkinformation.WIDGET_REFRESH" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/network_widget_info" />
+        </receiver>
+
+        <!-- 桌面小组件 2：灵动胶囊款 -->
+        <receiver
+            android:name=".NetworkCapsuleWidgetProvider"
+            android:label="网络状态 · 灵动胶囊"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.networkinformation.WIDGET_REFRESH" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/network_widget_info_capsule" />
+        </receiver>
+
+        <!-- 桌面小组件 3：状态卡片款 -->
+        <receiver
+            android:name=".NetworkWeatherWidgetProvider"
+            android:label="网络状态 · 状态卡片"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.networkinformation.WIDGET_REFRESH" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/network_widget_info_weather" />
+        </receiver>
 
     </application>
 
