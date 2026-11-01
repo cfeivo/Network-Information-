@@ -1,45 +1,83 @@
-# NetworkInformation (Network Monitor Service)
+# 🌐 NetworkInformation
 
-一个专为 Android 系统设计的轻量级网络监控与探活工具。本应用实现了**全网首创的状态栏图标化实时监控方案**，将国家/地区小国旗、网络延迟与丢包率直接以自定义图标形式整合至状态栏，助你一眼掌握当前网络状态。
+<p align="center">
+  <img src="https://img.shields.io/badge/Platform-Android_8.0+-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android" />
+  <img src="https://img.shields.io/badge/Language-Kotlin-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin" />
+  <img src="https://img.shields.io/badge/Release-v1.3-0284C7?style=flat-square&logo=github&logoColor=white" alt="Version" />
+  <img src="https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square" alt="License" />
+</p>
+
+<p align="center">
+  <b>实时网络节点拓扑、通道往返时延常驻监控与状态栏动态轮播工具。</b><br>
+  <i>A real-time network topology, latency monitor, and status bar rotation utility for Android.</i>
+</p>
 
 ---
 
-## 🌟 核心亮点 (Key Features)
+## 🌟 核心功能 | Key Features
 
-* **状态栏极简图标化监控（全网首创）**：打破传统通知栏仅有文字的局限，通过动态生成的自定义图标，将 **国家小国旗、实时延迟、丢包率** 直观呈现于状态栏与通知栏中，扫一眼便知当前节点连接状态。
-* **精准 TCP 探活与测速**：基于 `generate_204` 的多线程探活机制，精准计算实时延迟（RTT）与网络丢包率，拒绝虚假延迟。
-* **智能电源调度**：
-  * **亮屏状态**：5秒高频实时刷新，保障网速极速响应。
-  * **锁屏状态**：60秒极低频省电省流模式，极大优化后台功耗。
-* **抗抖动抗误判算法**：通过优化探测阈值与逻辑，彻底消除因偶发网络波动引起的虚假丢包现象，数据更真实可靠。
-* **原生轻量自适应**：采用原生 `RemoteViews` 自定义常驻通知栏，布局精简，支持点击快捷手动刷新。
+### 🇨🇳 中文功能介绍
 
-## 🛠️ 技术栈 (Tech Stack)
+* **真实往返时延探测**：精确感知当前物理网络与代理隧道的实际握手时延，反映真实节点网络质量。
+* **状态栏挂钟动态轮播**：严格依照真实时间节奏自动切换状态栏小图标，无需下拉屏幕即可获知网络状态：
+  * **国家代码**：清晰显示当前出口节点的国家/地区代码；
+  * **全幅国旗**：展示高饱和、居中饱满的国家与地区旗帜；
+  * **品质色块**：以直观的四色阶色块展现延迟等级；
+  * **纯数字时延**：以超大纯数字毫秒值直观呈现时延，一目了然。
+* **双频智能调度与即时同步**：
+  * **轻量测速**：每 5 分钟定时测速，保持低功耗与节约流量；
+  * **拓扑刷新**：每 20 分钟定期对当前公网 IP、归属地、运营商进行全量更新；
+  * **即时感知**：手机亮屏解锁、网络发生切换或手动刷新时，立即唤醒同步最新网络状态。
+* **科技感居中下拉通知栏**：
+  * 精致排版，横向与纵向双轴绝对居中；
+  * 纯粹展现公网 IP、实时延迟、国家国旗与运营商信息。
+* **多款式桌面小组件生态**：
+  * 提供 **全景透明款 (4x2)**、**灵动胶囊款** 与 **卡片路线款** 三款精美桌面小组件，随心搭配桌面。
+* **离线容灾保障**：内置离线数据库支持，在网络断开或弱网环境下依然稳定常驻，不闪退。
 
-* **开发语言**：Kotlin
-* **核心组件**：Foreground Service (前台服务)、BroadcastReceiver (监听亮锁屏)
-* **网络与并发**：Kotlin Coroutines (协程)、HttpURLConnection (HEAD 请求探活)
-* **UI 渲染**：自定义 `Bitmap` 图标生成与 `RemoteViews` 布局
+---
 
-## 💡 开发初衷
-我开发此应用的初衷是希望在处理复杂网络环境（如代理、多地数据中心连接）时，无需打开任何 App，仅通过手机状态栏的图标变化，就能即时捕捉到网络是否切换、连接质量是否波动。这份“一眼感知”的体验，是我最希望带给用户的价值。
+### 🇺🇸 English Features
 
-## 📦 更新日志 (Changelog)
+* **True Round-Trip Latency Probing**: Accurately measures real-time network and proxy tunnel response times.
+* **Clock-Driven Status Bar Icon Rotation**: Automatically alternates status bar micro-icons based on the clock timeline:
+  * **Country Code**: Clear 2-letter country/region codes.
+  * **National Flag**: Full-bleed, centered high-definition flags.
+  * **Quality Grid**: Intuitive 4-tier color block reflecting network latency quality.
+  * **Pure Numeric Latency**: Large, glanceable numeric millisecond display.
+* **Dual-Cadence Scheduling & Instant Sync**:
+  * **Lightweight Ping**: Tests latency every 5 minutes with minimal power and data usage.
+  * **Topology Discovery**: Refreshes full IP, geo-location, and carrier details every 20 minutes.
+  * **Instant Wake**: Immediately synchronizes latest data upon screen unlock, network switch, or manual refresh.
+* **Centered Modern Notification Shade**:
+  * Centered on both axes with a high-contrast tech aesthetic.
+  * Displays public IP, real-time latency, national flag, and ISP routing clearly.
+* **Versatile Home Screen Widgets**:
+  * Features 3 desktop widgets: **Full 4x2 Transparent Widget**, **Compact Capsule Widget**, and **Weather/Route Card**.
+* **Offline Resilience**: Built-in offline database fallback ensures rock-solid stability even during network disruptions.
 
-* **v1.0.0**：
-  * 首发上线：实现状态栏小国旗图标化显示与延迟丢包实时追踪。
-  * 优化测速算法，解决偶发超时误判丢包问题。
-  * 规范通知栏 UI 布局及多模式图标切换。
+---
 
-## 🤝 反馈与参与
-如果您喜欢这个项目，欢迎通过以下方式参与：
-* Star 该项目以表示支持。
-* 提交 Issue 反馈您遇到的问题或希望增加的新功能。
+## ⏱️ 状态栏轮播周期表 | Status Bar Rotation Schedule
 
-## 📄 许可证 (License)
+| 挂钟时间 (Minute) | 状态栏图标 (Status Bar Icon) | 动作类型 (Action) |
+| :--- | :--- | :--- |
+| **第 00, 20, 40 分** | **超大纯数字 (Latency Number)** | 全量刷新 IP、地理位置并测速 |
+| **第 05, 25, 45 分** | **国家代码 (Country Code)** | 仅测延迟，轮播国家代码 |
+| **第 10, 30, 50 分** | **高清大国旗 (National Flag)** | 仅测延迟，轮播国家国旗 |
+| **第 15, 35, 55 分** | **品质色块 (Quality Grid)** | 仅测延迟，轮播延迟品质色块 |
+
+---
+
+## 📦 下载与安装 | Download & Installation
+
+前往 [Releases 页面](https://github.com/fcen27/Network-Information-/releases) 下载最新版本的 APK 安装包：
+
+* **最新发布**：`v1.3`
+* **安装文件**：`NetworkInformation-v1.3.apk`
+
+---
+
+## 📄 开源许可证 | License
 
 本项目采用 [MIT License](LICENSE) 开源许可证。
-<img width="1248" height="1972" alt="Image" src="https://github.com/user-attachments/assets/22e7ad26-afe5-499e-881c-c298d212b283" />
-<img width="1248" height="1972" alt="Image" src="https://github.com/user-attachments/assets/01756c5e-461a-40cb-9c3d-5e3ae263f789" />
-<img width="1248" height="1972" alt="Image" src="https://github.com/user-attachments/assets/734ad25d-03be-4aa6-9b5f-7c051bb0dd4d" />
-<img width="1248" height="1972" alt="Image" src="https://github.com/user-attachments/assets/8437a2e5-6cd6-4484-bb95-caa6fc0b0535" />
