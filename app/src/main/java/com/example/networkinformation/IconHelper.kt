@@ -5,8 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.Icon
@@ -15,96 +15,119 @@ import kotlin.math.abs
 
 /**
  * 状态栏与通知栏高品质图标绘制核心 (IconHelper)
- * - 升级超大状态栏国旗：智能像素边缘裁剪拉伸算法，剔除 Emoji 字体自带的透明留白，充满整个状态栏高度，彻底解决国旗变小问题
- * - 状态栏字母代码精准展示：严格遵循 ISO 3166-1 权威两位代码（如 美国 US、日本 JP、中国 CN），杜绝 United States 截断成 UN 的错误
- * - 增加通知栏专属 Squircle 质感微标 (drawNotificationLargeIcon)
- * - 提供 3x3 精密色块矩阵、纯数字超大延迟等全套轮播图标
+ * - 4 种轮播图标统一规范 (Pixel-Perfect Alignment & 最大化视口)：
+ *   1. 统一 192x192 画布 (`CANVAS_SIZE = 192`)
+ *   2. 【就大不就小，消除多余内边距】：`ICON_MARGIN = 2f`，可用内容区达 `RectF(2f, 2f, 190f, 190f)` (188x188 满画幅视口)
+ *   3. 统一外框圆角 `radius = 32f`
+ *   4. 【数字与字母同步大幅放大】：字号同步提升至 148f / 140f，字重使用 sans-serif-black，饱满顶满画幅！
+ *   5. 【底色全面升级为淡色系】：数字模式 (A浅绿，B浅蓝，C浅粉，D浅红) 与字母简码均采用柔和淡色底 + 高对比同色系深色大字！
+ *   6. 【100% 严格调用 square-flags 本地缓存】：绝不用长方形系统 Emoji，绝不手动画国旗！
  */
 object IconHelper {
 
-    private const val CANVAS_SIZE = 192 // 192x192 Retina 高清抗锯齿画布
+    const val CANVAS_SIZE = 192 // 192x192 Retina 高清抗锯齿画布
+    const val ICON_MARGIN = 2f // 消除内缩，就大不就小，全画幅绘制
+    const val CORNER_RADIUS = 32f
 
     /**
-     * 【通知栏专属高品质大图标】：
-     * 在通知卡片左侧展示精雕细琢的 Squircle 质感微标：
-     * 1. 科技感深邃底座 (#0F172A ~ #1E293B) + 微光细边框 (#334155)
-     * 2. 中心呈现饱满、居中的高清国旗 (如 🇯🇵、🇺🇸、🇨🇳) 或国际网络节点
-     * 3. 右上角集成链路质量微光指示灯 (绿/黄/红)
+     * 获取统一的 188x188 满格视口边界矩形
      */
-    fun drawNotificationLargeIcon(model: NetworkDisplayModel): Bitmap {
+    fun getUnifiedBounds(): RectF = RectF(ICON_MARGIN, ICON_MARGIN, CANVAS_SIZE - ICON_MARGIN, CANVAS_SIZE - ICON_MARGIN)
+
+    /**
+     * 1. 状态栏正方形小国旗 (100% 严格调用 square-flags 本地缓存，贴合 188x188 统一满画幅)
+     * - 规则：https://kapowaz.github.io/square-flags/flags/{xx}.svg
+     * - 优先从本地缓存库 (context.filesDir/square_flags/) 中提取 0ms 渲染位图；
+     * - 若未下载或下载失败：彻底移除系统长方形 Emoji，严格使用【双字母代码警告卡片】提出警示！
+     */
+    fun drawFlagOrTextIcon(emoji: String, countryCode: String, context: Context? = null): Bitmap {
         val bitmap = Bitmap.createBitmap(CANVAS_SIZE, CANVAS_SIZE, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
 
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#0F172A")
-            style = Paint.Style.FILL
-        }
+        val codeClean = countryCode.uppercase(Locale.ROOT).trim().ifBlank { "CN" }
+        val rect = getUnifiedBounds()
 
-        val margin = 3f
-        val rect = RectF(margin, margin, CANVAS_SIZE - margin, CANVAS_SIZE - margin)
-        canvas.drawRoundRect(rect, 44f, 44f, bgPaint)
+        // 1. 优先检索 SquareFlagManager 本地下载缓存库 (0ms 极速装载 1:1 正方形国旗位图)
+        val cachedBmp = if (context != null) {
+            SquareFlagManager.getCachedSquareFlagBitmap(context, codeClean)
+        } else null
 
-        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#334155")
-            style = Paint.Style.STROKE
-            strokeWidth = 2.5f
-        }
-        canvas.drawRoundRect(rect, 44f, 44f, strokePaint)
-
-        val cleanEmoji = model.flagEmoji.trim()
-        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            isSubpixelText = true
-            textAlign = Paint.Align.CENTER
-        }
-
-        if (cleanEmoji.isNotBlank() && cleanEmoji != "🌐" && cleanEmoji != "NC") {
-            textPaint.textSize = 104f
-            val bounds = Rect()
-            textPaint.getTextBounds(cleanEmoji, 0, cleanEmoji.length, bounds)
-            val baseline = (CANVAS_SIZE / 2f) - bounds.exactCenterY()
-            canvas.drawText(cleanEmoji, CANVAS_SIZE / 2f, baseline, textPaint)
-        } else {
-            textPaint.apply {
-                color = Color.parseColor("#38BDF8")
-                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-                textSize = 76f
+        if (cachedBmp != null) {
+            // 成功命中 square-flags 缓存：满画幅 188x188 正方形裁切并绘制
+            val clipPath = Path().apply {
+                addRoundRect(rect, CORNER_RADIUS, CORNER_RADIUS, Path.Direction.CW)
             }
-            val displayText = model.resolvedCountryCode.uppercase(Locale.ROOT).ifBlank { "CN" }
-            val fontMetrics = textPaint.fontMetrics
-            val baseline = (CANVAS_SIZE / 2f) - ((fontMetrics.ascent + fontMetrics.descent) / 2f)
-            canvas.drawText(displayText, CANVAS_SIZE / 2f, baseline, textPaint)
-        }
+            canvas.save()
+            canvas.clipPath(clipPath)
+            val filterPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            canvas.drawBitmap(cachedBmp, null, rect, filterPaint)
+            canvas.restore()
 
-        val statusColor = when {
-            model.latencyMs in 1L..99L -> Color.parseColor("#10B981")
-            model.latencyMs in 100L..250L -> Color.parseColor("#F59E0B")
-            model.latencyMs > 250L -> Color.parseColor("#F43F5E")
-            model.isDomestic -> Color.parseColor("#38BDF8")
-            else -> Color.parseColor("#64748B")
+            // 统一微光细边框
+            val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#334155")
+                style = Paint.Style.STROKE
+                strokeWidth = 2.0f
+            }
+            canvas.drawRoundRect(rect, CORNER_RADIUS, CORNER_RADIUS, strokePaint)
+        } else {
+            // 2. 本地暂无缓存或下载失败：在国旗位置严格以【双字母代码警告卡片】呈现（绝不用长方形 Emoji，绝不手动画国旗）
+            if (context != null) {
+                SquareFlagManager.triggerFlagDownload(context, codeClean)
+            }
+            drawWarningLetterCode(canvas, rect, codeClean)
         }
-
-        val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = statusColor
-            style = Paint.Style.FILL
-        }
-        val dotBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#0F172A")
-            style = Paint.Style.STROKE
-            strokeWidth = 4f
-        }
-
-        val dotX = CANVAS_SIZE - 24f
-        val dotY = 24f
-        val dotRadius = 12f
-        canvas.drawCircle(dotX, dotY, dotRadius, dotBorderPaint)
-        canvas.drawCircle(dotX, dotY, dotRadius, dotPaint)
 
         return bitmap
     }
 
     /**
-     * 绘制双字符超大字号延迟图标 Bitmap (供状态栏 45 秒时展示)
+     * 国旗未就绪或下载失败时的字母代码警告卡片 (188x188 满画幅，警示金边框 + 两位国家代码)
+     */
+    private fun drawWarningLetterCode(canvas: Canvas, rect: RectF, code: String) {
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#0F172A")
+            style = Paint.Style.FILL
+        }
+        canvas.drawRoundRect(rect, CORNER_RADIUS, CORNER_RADIUS, bgPaint)
+
+        val warnStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#F59E0B")
+            style = Paint.Style.STROKE
+            strokeWidth = 3.5f
+        }
+        canvas.drawRoundRect(rect, CORNER_RADIUS, CORNER_RADIUS, warnStroke)
+
+        // 居中大号两位国家字母代码 (同步大幅放大至 132f)
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            isFakeBoldText = true
+            textAlign = Paint.Align.CENTER
+            textSize = 132f
+        }
+        val fontMetrics = textPaint.fontMetrics
+        val baseline = (CANVAS_SIZE / 2f) - ((fontMetrics.ascent + fontMetrics.descent) / 2f)
+        canvas.drawText(code.take(2).uppercase(Locale.ROOT), CANVAS_SIZE / 2f, baseline, textPaint)
+
+        val warnDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#F59E0B")
+            style = Paint.Style.FILL
+        }
+        val warnDotBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#0F172A")
+            style = Paint.Style.STROKE
+            strokeWidth = 3f
+        }
+        val dotX = rect.right - 20f
+        val dotY = rect.top + 20f
+        canvas.drawCircle(dotX, dotY, 9f, warnDotBorder)
+        canvas.drawCircle(dotX, dotY, 9f, warnDotPaint)
+    }
+
+    /**
+     * 2. 状态栏纯数字延迟图标 (严格贴合 188x188 满画幅与圆角，数字同步大幅放大，底色升级为现有颜色的淡色系)
      */
     fun drawLatencyIcon(rttMs: Long): Bitmap {
         val bitmap = Bitmap.createBitmap(CANVAS_SIZE, CANVAS_SIZE, Bitmap.Config.ARGB_8888)
@@ -112,26 +135,35 @@ object IconHelper {
         canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
 
         val displayText = formatLatencyToTwoChars(rttMs)
-        val bgColor = getLatencyBgColorByLetter(displayText)
+        val (bgColor, textColor) = getLatencyTonalColors(displayText)
 
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = bgColor
             style = Paint.Style.FILL
         }
 
-        val margin = 2f
-        val rect = RectF(margin, margin, CANVAS_SIZE.toFloat() - margin, CANVAS_SIZE.toFloat() - margin)
-        canvas.drawRoundRect(rect, 40f, 40f, bgPaint)
+        val rect = getUnifiedBounds()
+        canvas.drawRoundRect(rect, CORNER_RADIUS, CORNER_RADIUS, bgPaint)
 
+        // 精致微光边缘细线，确保淡色在任何状态栏背景下轮廓分明
+        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = textColor
+            style = Paint.Style.STROKE
+            strokeWidth = 2.0f
+            alpha = 70
+        }
+        canvas.drawRoundRect(rect, CORNER_RADIUS, CORNER_RADIUS, strokePaint)
+
+        // 【同步大幅放大数字】：字号提升至 148f，字重使用 sans-serif-black，饱满占据 188x188 视口
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            color = textColor
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
             isFakeBoldText = true
             textAlign = Paint.Align.CENTER
-            textSize = 128f
+            textSize = 148f
         }
 
-        val maxSafeWidth = CANVAS_SIZE - 20f
+        val maxSafeWidth = rect.width() - 8f // 左右收缩至极限，仅留 4f 边距
         val textWidth = textPaint.measureText(displayText)
         if (textWidth > maxSafeWidth) {
             textPaint.textSize = textPaint.textSize * (maxSafeWidth / textWidth)
@@ -145,8 +177,7 @@ object IconHelper {
     }
 
     /**
-     * 绘制标准两位字母代码图标 Bitmap (供状态栏 00 秒时展示)
-     * 【修复】：严格保证展示权威 ISO 两位代码 (如 US, JP, CN, SG, HK)，严禁截取长英文导致 US 变 UN
+     * 3. 状态栏两位标准字母代码图标 (严格贴合 188x188 满画幅与圆角，字母同步大幅放大，底色升级为现有颜色的淡色系)
      */
     fun drawTextIcon(countryCodeOrText: String, customBgColor: Int? = null): Bitmap {
         val bitmap = Bitmap.createBitmap(CANVAS_SIZE, CANVAS_SIZE, Bitmap.Config.ARGB_8888)
@@ -168,26 +199,36 @@ object IconHelper {
             else -> clean.ifBlank { "--" }
         }
 
-        val bgColor = customBgColor ?: getCountryBgColor(displayText)
+        val (defaultBgColor, defaultTextColor) = getCountryTonalColors(displayText)
+        val bgColor = customBgColor ?: defaultBgColor
+        val textColor = if (customBgColor != null) Color.WHITE else defaultTextColor
 
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = bgColor
             style = Paint.Style.FILL
         }
 
-        val margin = 2f
-        val rect = RectF(margin, margin, CANVAS_SIZE.toFloat() - margin, CANVAS_SIZE.toFloat() - margin)
-        canvas.drawRoundRect(rect, 40f, 40f, bgPaint)
+        val rect = getUnifiedBounds()
+        canvas.drawRoundRect(rect, CORNER_RADIUS, CORNER_RADIUS, bgPaint)
 
+        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = textColor
+            style = Paint.Style.STROKE
+            strokeWidth = 2.0f
+            alpha = 70
+        }
+        canvas.drawRoundRect(rect, CORNER_RADIUS, CORNER_RADIUS, strokePaint)
+
+        // 【同步大幅放大字母】：字号提升至 140f，字重使用 sans-serif-black，饱满占据视口
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            color = textColor
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
             isFakeBoldText = true
             textAlign = Paint.Align.CENTER
-            textSize = 120f
+            textSize = 140f
         }
 
-        val maxAllowedWidth = CANVAS_SIZE - 16f
+        val maxAllowedWidth = rect.width() - 8f
         val textWidth = textPaint.measureText(displayText)
         if (textWidth > maxAllowedWidth) {
             textPaint.textSize = textPaint.textSize * (maxAllowedWidth / textWidth)
@@ -201,103 +242,7 @@ object IconHelper {
     }
 
     /**
-     * 绘制超大饱满国旗图标 Bitmap (供状态栏 15 秒时展示)
-     * 【解决国旗变小问题】：
-     * 1. 采用大号字号 (170f) 绘制国旗 Emoji；
-     * 2. cropAndScaleToFit 算法：自动扫描并裁切掉 Emoji 字体自带的透明空白边距，按 98% 满幅等比拉伸至画布边缘；
-     * 3. 传给系统状态栏时，图标内容贴合状态栏 24dp 视口边界，如同原生网络/电量图标一样醒目。
-     */
-    fun drawFlagOrTextIcon(emoji: String, countryCode: String): Bitmap {
-        val cleanEmoji = emoji.trim()
-        val codeClean = countryCode.uppercase(Locale.ROOT).trim().ifBlank { "CN" }
-
-        if (cleanEmoji.isNotBlank() && cleanEmoji != "🌐" && cleanEmoji != "NC") {
-            try {
-                val tempBmp = Bitmap.createBitmap(CANVAS_SIZE, CANVAS_SIZE, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(tempBmp)
-                canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-
-                val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    textSize = 170f
-                    isSubpixelText = true
-                    textAlign = Paint.Align.CENTER
-                }
-
-                val bounds = Rect()
-                textPaint.getTextBounds(cleanEmoji, 0, cleanEmoji.length, bounds)
-                val baseline = (CANVAS_SIZE / 2f) - bounds.exactCenterY()
-                canvas.drawText(cleanEmoji, CANVAS_SIZE / 2f, baseline, textPaint)
-
-                val maximizedFlag = cropAndScaleToFit(tempBmp, CANVAS_SIZE)
-                if (maximizedFlag != null) {
-                    tempBmp.recycle()
-                    return maximizedFlag
-                }
-                return tempBmp
-            } catch (_: Exception) {}
-        }
-
-        return drawTextIcon(codeClean)
-    }
-
-    /**
-     * 智能透明边缘裁切拉伸器：剔除空白边距，最大化填充画布
-     */
-    private fun cropAndScaleToFit(src: Bitmap, targetSize: Int): Bitmap? {
-        val width = src.width
-        val height = src.height
-        var minX = width
-        var minY = height
-        var maxX = -1
-        var maxY = -1
-
-        val pixels = IntArray(width * height)
-        src.getPixels(pixels, 0, width, 0, 0, width, height)
-
-        for (y in 0 until height) {
-            val rowOffset = y * width
-            for (x in 0 until width) {
-                val alpha = (pixels[rowOffset + x] ushr 24) and 0xFF
-                if (alpha > 25) {
-                    if (x < minX) minX = x
-                    if (x > maxX) maxX = x
-                    if (y < minY) minY = y
-                    if (y > maxY) maxY = y
-                }
-            }
-        }
-
-        if (maxX > minX && maxY > minY) {
-            val cropW = maxX - minX + 1
-            val cropH = maxY - minY + 1
-            val croppedBmp = Bitmap.createBitmap(src, minX, minY, cropW, cropH)
-
-            val outBitmap = Bitmap.createBitmap(targetSize, targetSize, Bitmap.Config.ARGB_8888)
-            val outCanvas = Canvas(outBitmap)
-            outCanvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-
-            val scale = minOf(
-                (targetSize - 4f) / cropW,
-                (targetSize - 4f) / cropH
-            )
-            val destW = cropW * scale
-            val destH = cropH * scale
-            val destRect = RectF(
-                (targetSize - destW) / 2f,
-                (targetSize - destH) / 2f,
-                (targetSize + destW) / 2f,
-                (targetSize + destH) / 2f
-            )
-            val filterPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            outCanvas.drawBitmap(croppedBmp, null, destRect, filterPaint)
-            croppedBmp.recycle()
-            return outBitmap
-        }
-        return null
-    }
-
-    /**
-     * 绘制 3x3 纯延迟色块矩阵九宫格 (状态栏 30 秒时展示)
+     * 4. 状态栏 3x3 纯延迟色块矩阵九宫格 (满格画幅尺寸: 188x188，就大不就小，与系统原生图标等大)
      */
     fun drawPingQualityGridIcon(rttMs: Long, lossRate: Float = 0f): Bitmap {
         val bitmap = Bitmap.createBitmap(CANVAS_SIZE, CANVAS_SIZE, Bitmap.Config.ARGB_8888)
@@ -308,6 +253,23 @@ object IconHelper {
         draw3x3Grid(canvas, gridColors)
 
         return bitmap
+    }
+
+    private fun draw3x3Grid(canvas: Canvas, gridColors: Array<Int>) {
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        val padding = ICON_MARGIN // 2f
+        val spacing = 5f
+        val cellSize = (CANVAS_SIZE - padding * 2 - spacing * 2) / 3f // 59.33f
+        val cellRadius = 10f
+
+        for (row in 0 until 3) {
+            for (col in 0 until 3) {
+                bgPaint.color = gridColors[row * 3 + col]
+                val left = padding + col * (cellSize + spacing)
+                val top = padding + row * (cellSize + spacing)
+                canvas.drawRoundRect(RectF(left, top, left + cellSize, top + cellSize), cellRadius, cellRadius, bgPaint)
+            }
+        }
     }
 
     fun createPingQualityGridIcon(rttMs: Long, lossRate: Float = 0f): Icon {
@@ -323,39 +285,17 @@ object IconHelper {
     }
 
     fun getDynamicIcon(context: Context, countryCode: String, showFlag: Boolean): Icon {
-        val bitmap = drawFlagOrTextIcon(
-            if (showFlag) NetworkFormatter.countryCodeToEmoji(countryCode) else "",
-            countryCode
-        )
+        val isDomestic = countryCode.uppercase(Locale.ROOT).trim() == "CN"
+        val bitmap = if (isDomestic) {
+            drawFlagOrTextIcon("", "CN", context)
+        } else {
+            drawFlagOrTextIcon(
+                if (showFlag) NetworkFormatter.countryCodeToEmoji(countryCode) else "",
+                countryCode,
+                context
+            )
+        }
         return Icon.createWithBitmap(bitmap)
-    }
-
-    fun countryCodeToEmojiFlag(countryCode: String): String? {
-        val code = countryCode.uppercase(Locale.ROOT).trim()
-        if (!code.matches(Regex("[A-Z]{2}"))) return null
-        return try {
-            val firstChar = Character.codePointAt(code, 0) - 0x41 + 0x1F1E6
-            val secondChar = Character.codePointAt(code, 1) - 0x41 + 0x1F1E6
-            String(Character.toChars(firstChar)) + String(Character.toChars(secondChar))
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    private fun draw3x3Grid(canvas: Canvas, gridColors: Array<Int>) {
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        val padding = 6f
-        val spacing = 8f
-        val cellSize = (CANVAS_SIZE - padding * 2 - spacing * 2) / 3f
-
-        for (row in 0 until 3) {
-            for (col in 0 until 3) {
-                bgPaint.color = gridColors[row * 3 + col]
-                val left = padding + col * (cellSize + spacing)
-                val top = padding + row * (cellSize + spacing)
-                canvas.drawRoundRect(RectF(left, top, left + cellSize, top + cellSize), 10f, 10f, bgPaint)
-            }
-        }
     }
 
     private fun calculateLatencyGridColors(rttMs: Long): Array<Int> {
@@ -404,52 +344,85 @@ object IconHelper {
         }
     }
 
-    fun getLatencyBgColorByLetter(displayText: String): Int {
+    /**
+     * 数字延迟模式淡色搭配引擎 (A浅绿，B浅蓝，C浅粉，D浅红)
+     * 返回：Pair(淡色底色, 同色系高对比深色大字)
+     */
+    fun getLatencyTonalColors(displayText: String): Pair<Int, Int> {
         if (displayText == "--") {
-            return Color.parseColor("#64748B")
+            return Pair(Color.parseColor("#E2E8F0"), Color.parseColor("#334155")) // 浅灰底 + 深灰字
         }
 
         if (displayText.endsWith("K")) {
-            return Color.parseColor("#F43F5E")
+            return Pair(Color.parseColor("#FECDD3"), Color.parseColor("#881337")) // 浅红底 + 深红字
         }
 
-        val firstChar = displayText.firstOrNull() ?: return Color.parseColor("#64748B")
+        val firstChar = displayText.firstOrNull() ?: return Pair(Color.parseColor("#E2E8F0"), Color.parseColor("#334155"))
 
         return when {
-            displayText.all { it.isDigit() } || firstChar == 'A' -> Color.parseColor("#10B981")
-            firstChar == 'B' -> Color.parseColor("#0284C7")
-            firstChar == 'C' -> Color.parseColor("#F59E0B")
-            firstChar == 'D' || (firstChar in 'E'..'Z') -> Color.parseColor("#F43F5E")
-            else -> Color.parseColor("#F43F5E")
+            displayText.all { it.isDigit() } || firstChar == 'A' -> {
+                // A / <100ms：浅绿底 + 深绿大字
+                Pair(Color.parseColor("#A7F3D0"), Color.parseColor("#065F46"))
+            }
+            firstChar == 'B' -> {
+                // B / 100~199ms：浅蓝底 + 深蓝大字
+                Pair(Color.parseColor("#BAE6FD"), Color.parseColor("#075985"))
+            }
+            firstChar == 'C' -> {
+                // C / 200~299ms：浅粉底 + 深洋红大字
+                Pair(Color.parseColor("#FBCFE8"), Color.parseColor("#831843"))
+            }
+            firstChar == 'D' || (firstChar in 'E'..'Z') -> {
+                // D / >=300ms：浅红底 + 深红大字
+                Pair(Color.parseColor("#FECDD3"), Color.parseColor("#881337"))
+            }
+            else -> Pair(Color.parseColor("#FECDD3"), Color.parseColor("#881337"))
         }
     }
 
-    private fun getCountryBgColor(code: String): Int {
+    fun getLatencyBgColorByLetter(displayText: String): Int {
+        return getLatencyTonalColors(displayText).first
+    }
+
+    /**
+     * 字母代码模式淡色搭配引擎
+     * 返回：Pair(淡色底色, 同色系高对比深色大字)
+     */
+    fun getCountryTonalColors(code: String): Pair<Int, Int> {
         return when (code.uppercase(Locale.ROOT)) {
-            "CN" -> Color.parseColor("#E11D48")
-            "JP" -> Color.parseColor("#EC4899")
-            "SG" -> Color.parseColor("#10B981")
-            "HK" -> Color.parseColor("#F59E0B")
-            "KR" -> Color.parseColor("#F97316")
-            "US" -> Color.parseColor("#6366F1")
-            "MO" -> Color.parseColor("#0D9488")
-            "TW" -> Color.parseColor("#06B6D4")
-            "DE" -> Color.parseColor("#64748B")
-            "移动" -> Color.parseColor("#0284C7")
-            "电信" -> Color.parseColor("#2563EB")
-            "联通" -> Color.parseColor("#EA580C")
-            "广电" -> Color.parseColor("#0D9488")
-            "V4", "IPV4" -> Color.parseColor("#475569")
-            "V6", "IPV6" -> Color.parseColor("#7C3AED")
-            "NC", "ER", "OFF", "??", "--" -> Color.parseColor("#64748B")
-            else -> getDeterministicColor(code)
+            "CN" -> Pair(Color.parseColor("#FECDD3"), Color.parseColor("#881337")) // 浅红/粉
+            "JP" -> Pair(Color.parseColor("#FCE7F3"), Color.parseColor("#831843")) // 浅樱粉
+            "SG" -> Pair(Color.parseColor("#A7F3D0"), Color.parseColor("#065F46")) // 浅绿
+            "HK" -> Pair(Color.parseColor("#FEF3C7"), Color.parseColor("#78350F")) // 浅琥珀金
+            "KR" -> Pair(Color.parseColor("#FFEDD5"), Color.parseColor("#7C2D12")) // 浅暖橙
+            "US" -> Pair(Color.parseColor("#E0E7FF"), Color.parseColor("#312E81")) // 浅靛蓝
+            "MO" -> Pair(Color.parseColor("#CCFBF1"), Color.parseColor("#115E59")) // 浅青
+            "TW" -> Pair(Color.parseColor("#CFFAFE"), Color.parseColor("#155E75")) // 浅天蓝
+            "DE" -> Pair(Color.parseColor("#E2E8F0"), Color.parseColor("#1E293B")) // 浅石板灰
+            "移动" -> Pair(Color.parseColor("#BAE6FD"), Color.parseColor("#075985")) // 浅天蓝
+            "电信" -> Pair(Color.parseColor("#DBEAFE"), Color.parseColor("#1E40AF")) // 浅宝蓝
+            "联通" -> Pair(Color.parseColor("#FFEDD5"), Color.parseColor("#9A3412")) // 浅暖橙
+            "广电" -> Pair(Color.parseColor("#CCFBF1"), Color.parseColor("#115E59")) // 浅青
+            "V4", "IPV4" -> Pair(Color.parseColor("#E2E8F0"), Color.parseColor("#334155"))
+            "V6", "IPV6" -> Pair(Color.parseColor("#EDE9FE"), Color.parseColor("#5B21B6")) // 浅紫
+            "NC", "ER", "OFF", "??", "--" -> Pair(Color.parseColor("#E2E8F0"), Color.parseColor("#475569"))
+            else -> getDeterministicTonalColors(code)
         }
+    }
+
+    private fun getDeterministicTonalColors(code: String): Pair<Int, Int> {
+        val hash = abs(code.uppercase(Locale.ROOT).hashCode())
+        val hue = (hash % 360).toFloat()
+        val bgHsv = floatArrayOf(hue, 0.25f, 0.95f) // 清新淡雅底色
+        val textHsv = floatArrayOf(hue, 0.85f, 0.38f) // 高对比深色文字
+        return Pair(Color.HSVToColor(bgHsv), Color.HSVToColor(textHsv))
+    }
+
+    fun getCountryBgColor(code: String): Int {
+        return getCountryTonalColors(code).first
     }
 
     private fun getDeterministicColor(code: String): Int {
-        val hash = abs(code.uppercase(Locale.ROOT).hashCode())
-        val hue = (hash % 360).toFloat()
-        val hsv = floatArrayOf(hue, 0.75f, 0.65f)
-        return Color.HSVToColor(hsv)
+        return getCountryBgColor(code)
     }
 }

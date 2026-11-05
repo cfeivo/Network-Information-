@@ -19,13 +19,10 @@ import java.nio.charset.StandardCharsets
  * 离线数据源管理核心 (Route B 离线引擎)
  * 1. 包含 4 项核心离线规则库 (MMDB: geoip.metadb, ASN: GeoLite2-ASN.mmdb, GEOIP: geoip.dat, GEOSITE: geosite.dat)
  * 2. 本地数据库目录持久化缓存：ip_sb_cache.json
- *    - 缓存通过 IP.SB 成功查询的 IP、ASN、地理位置、运营商、服务商、国旗等全套数据
- *    - 相同 IP 优先采用本地持久化缓存 (0ms 极速响应，零网络消耗)
- *    - 满 1 小时自动进行网络对比校验更新，极大节约网络连接资源与流量
- * 3. 内存映射 (MMap) 与深度防护 MMDB 解析引擎：
- *    - 严格递归深度限制 (depth > 6 立即截断)，从根本上杜绝任何 StackOverflowError 循环或深层溢出
- *    - 严格循环引用防护 (visited 集合防止指针自环与互环)
- *    - 全局 Throwable 捕获兜底，保障无论离线数据文件损坏与否均绝对不崩溃
+ *    - 严格只缓存通过 IP.SB 官方真实查询成功的 IP、ASN、地理位置、运营商、国旗等数据；
+ *    - 对已识别入库的信息实施【长期保持机制】，直连模式下免查直接长期沿用；
+ * 3. 待回补标记队列：pending_unresolved_ips.json
+ *    - 记录直连模式下因无法访问 IP.SB 而未识别的公网 IP，待网络连通后自动回补入库。
  * ==============================================================================
  */
 object GeoDataManager {
@@ -34,7 +31,6 @@ object GeoDataManager {
     private const val PREFS_NAME = "geo_offline_prefs"
     private const val KEY_LAST_SYNC_TIME = "last_sync_timestamp"
     private const val SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000L // 24小时静默同步周期
-    private const val IP_SB_CACHE_EXPIRE_MS = 60 * 60 * 1000L // 1小时网络对比更新周期
 
     data class GeoResource(
         val id: String,
@@ -42,7 +38,6 @@ object GeoDataManager {
         val originalUrl: String
     )
 
-    // 强制管理的 4 个核心离线数据库文件
     val REQUIRED_FILES = listOf(
         GeoResource(
             id = "mmdb",
@@ -67,9 +62,9 @@ object GeoDataManager {
     )
 
     data class OfflineLookupResult(
-        val asn: String,        // e.g. "AS9808"
-        val org: String,        // e.g. "China Mobile"
-        val countryCode: String // e.g. "CN"
+        val asn: String,
+        val org: String,
+        val countryCode: String
     )
 
     data class IpSbCacheRecord(
@@ -94,15 +89,24 @@ object GeoDataManager {
         return dir
     }
 
-    /* ==================== 1. IP.SB 本地持久化缓存管理 (1小时比对机制) ==================== */
-
     private val cacheLock = Any()
 
-    /**
-     * 将 IP.SB 查询成功的结果主动保存至本地数据库文件夹下的 ip_sb_cache.json
-     */
+    fun clearIpSbCache(context: Context) {
+        synchronized(cacheLock) {
+            try {
+                val cacheFile = File(getGeoDir(context), "ip_sb_cache.json")
+                if (cacheFile.exists()) {
+                    cacheFile.delete()
+                    Log.i(TAG, "已彻底清除旧版/可能受污染的 IP.SB 暂存库文件")
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
     fun saveIpSbRecord(context: Context, info: IpInfo) {
         if (info.ip.isBlank() || info.ip == "未连接" || info.ip.contains("断开")) return
+        if (!info.apiSource.startsWith("IP.SB")) return
+
         synchronized(cacheLock) {
             try {
                 val cacheFile = File(getGeoDir(context), "ip_sb_cache.json")
@@ -145,9 +149,6 @@ object GeoDataManager {
         }
     }
 
-    /**
-     * 在本地数据库文件夹中检索特定 IP 的 IP.SB 缓存记录
-     */
     fun getIpSbRecord(context: Context, ip: String): IpSbCacheRecord? {
         if (ip.isBlank()) return null
         synchronized(cacheLock) {
@@ -177,12 +178,96 @@ object GeoDataManager {
         }
     }
 
-    /**
-     * 判定缓存是否超过 1 小时 (超过 1 小时需网络比对一次)
-     */
+    fun hasIpSbRecord(context: Context, ip: String): Boolean {
+        return getIpSbRecord(context, ip) != null
+    }
+
+    fun isQueriedToday(record: IpSbCacheRecord): Boolean {
+        val calRecord = java.util.Calendar.getInstance().apply { timeInMillis = record.timestamp }
+        val calNow = java.util.Calendar.getInstance()
+        return calRecord.get(java.util.Calendar.YEAR) == calNow.get(java.util.Calendar.YEAR) &&
+                calRecord.get(java.util.Calendar.DAY_OF_YEAR) == calNow.get(java.util.Calendar.DAY_OF_YEAR)
+    }
+
     fun isCacheExpired(record: IpSbCacheRecord): Boolean {
-        val age = System.currentTimeMillis() - record.timestamp
-        return age >= IP_SB_CACHE_EXPIRE_MS
+        return !isQueriedToday(record)
+    }
+
+    /* ==================== 直连未识别 IP 标记与待回补队列管理 ==================== */
+
+    private val pendingLock = Any()
+
+    fun markIpPendingResolution(context: Context, ip: String) {
+        val cleanIp = ip.trim()
+        if (cleanIp.isBlank() || cleanIp == "未连接" || cleanIp.contains("断开") || cleanIp.startsWith("127.") || cleanIp.startsWith("192.168.")) return
+        if (hasIpSbRecord(context, cleanIp)) return
+
+        synchronized(pendingLock) {
+            try {
+                val pendingFile = File(getGeoDir(context), "pending_unresolved_ips.json")
+                val rootJson = if (pendingFile.exists() && pendingFile.length() > 0) {
+                    try { JSONObject(pendingFile.readText(Charsets.UTF_8)) } catch (_: Exception) { JSONObject() }
+                } else {
+                    JSONObject()
+                }
+
+                if (!rootJson.has(cleanIp)) {
+                    rootJson.put(cleanIp, System.currentTimeMillis())
+                    val temp = File(getGeoDir(context), "pending_unresolved_ips.json.tmp")
+                    temp.writeText(rootJson.toString(), Charsets.UTF_8)
+                    if (temp.exists()) {
+                        if (pendingFile.exists()) pendingFile.delete()
+                        temp.renameTo(pendingFile)
+                        Log.i(TAG, "【直连未识别 IP 标记】已成功加入待回补队列: $cleanIp")
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "标记未识别 IP 异常", e)
+            }
+        }
+    }
+
+    fun getPendingResolutionIps(context: Context): Set<String> {
+        synchronized(pendingLock) {
+            return try {
+                val pendingFile = File(getGeoDir(context), "pending_unresolved_ips.json")
+                if (!pendingFile.exists() || pendingFile.length() == 0L) return emptySet()
+
+                val rootJson = JSONObject(pendingFile.readText(Charsets.UTF_8))
+                val keys = rootJson.keys()
+                val result = mutableSetOf<String>()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    if (key.isNotBlank()) result.add(key)
+                }
+                result
+            } catch (_: Exception) {
+                emptySet()
+            }
+        }
+    }
+
+    fun removePendingResolutionIp(context: Context, ip: String) {
+        val cleanIp = ip.trim()
+        if (cleanIp.isBlank()) return
+        synchronized(pendingLock) {
+            try {
+                val pendingFile = File(getGeoDir(context), "pending_unresolved_ips.json")
+                if (!pendingFile.exists() || pendingFile.length() == 0L) return
+
+                val rootJson = JSONObject(pendingFile.readText(Charsets.UTF_8))
+                if (rootJson.has(cleanIp)) {
+                    rootJson.remove(cleanIp)
+                    val temp = File(getGeoDir(context), "pending_unresolved_ips.json.tmp")
+                    temp.writeText(rootJson.toString(), Charsets.UTF_8)
+                    if (temp.exists()) {
+                        if (pendingFile.exists()) pendingFile.delete()
+                        temp.renameTo(pendingFile)
+                        Log.d(TAG, "已从未识别待回补队列中移除已识别 IP: $cleanIp")
+                    }
+                }
+            } catch (_: Exception) {}
+        }
     }
 
     fun cacheRecordToIpInfo(record: IpSbCacheRecord): IpInfo {
@@ -194,12 +279,10 @@ object GeoDataManager {
             cityName = record.cityName,
             districtName = record.districtName,
             isp = record.isp,
-            apiSource = "IP.SB (本地快照)",
+            apiSource = "IP.SB (权威缓存)",
             asn = record.asn
         )
     }
-
-    /* ==================== 2. 后台 4 项规则库静默同步与 MMDB 解析 ==================== */
 
     fun triggerBackgroundSync(context: Context) {
         CoroutineScope(Dispatchers.IO).launch {
@@ -242,9 +325,7 @@ object GeoDataManager {
         val tempFile = File(dir, "${res.fileName}.tmp")
 
         val urlCandidates = listOf(
-            res.originalUrl,
-            "https://ghproxy.net/${res.originalUrl}",
-            "https://mirror.ghproxy.com/${res.originalUrl}"
+            res.originalUrl
         )
 
         for (candidateUrl in urlCandidates) {
@@ -460,12 +541,6 @@ object GeoDataManager {
         }
     }
 
-    /**
-     * 防御性 MMDB 数据段解析器：
-     * - 严格递归深度限制 (depth > 6 立即返回 null)，从根源上杜绝任何 StackOverflowError 循环或深层溢出
-     * - 严格循环引用检测 (visited 集合防止指针自环与互环)
-     * - 严格边界防御 (防止 buffer underflow / overflow)
-     */
     private class MmdbDecoder(
         private val buffer: ByteBuffer,
         private val dataSectionStart: Long
@@ -490,7 +565,7 @@ object GeoDataManager {
                 type = (buffer.get().toInt() and 0xFF) + 7
             }
 
-            if (type == 1) { // 指针 Pointer
+            if (type == 1) {
                 val pSize = (size shr 3) and 0x03
                 val pOffset = when (pSize) {
                     0 -> {
@@ -535,23 +610,23 @@ object GeoDataManager {
             }
 
             return when (type) {
-                2 -> { // UTF-8 String
+                2 -> {
                     if (size <= 0 || buffer.remaining() < size) return ""
                     val bytes = ByteArray(size)
                     buffer.get(bytes)
                     String(bytes, StandardCharsets.UTF_8)
                 }
-                3 -> { // Double
+                3 -> {
                     if (buffer.remaining() < 8) return null
                     buffer.double
                 }
-                4 -> { // Bytes
+                4 -> {
                     if (buffer.remaining() < size) return null
                     val bytes = ByteArray(size)
                     buffer.get(bytes)
                     bytes
                 }
-                5, 6, 9 -> { // Unsigned int
+                5, 6, 9 -> {
                     if (buffer.remaining() < size) return 0L
                     var value = 0L
                     for (i in 0 until size) {
@@ -559,7 +634,7 @@ object GeoDataManager {
                     }
                     value
                 }
-                7 -> { // Map
+                7 -> {
                     val map = mutableMapOf<String, Any?>()
                     val count = minOf(size, 48)
                     for (i in 0 until count) {
@@ -569,7 +644,7 @@ object GeoDataManager {
                     }
                     map
                 }
-                11 -> { // Array
+                11 -> {
                     val list = mutableListOf<Any?>()
                     val count = minOf(size, 48)
                     for (i in 0 until count) {

@@ -10,7 +10,7 @@
     android:paddingEnd="4dp"
     android:paddingBottom="2dp">
 
-    <!-- 第一行：公网 IP + 延迟 + 国旗 (全面居中、醒目大字) -->
+    <!-- 第一行：公网 IP + 延迟 + 国旗 (全面居中、醒目科技风) -->
     <TextView
         android:id="@+id/tv_line1"
         android:layout_width="match_parent"
@@ -24,7 +24,7 @@
         android:textSize="17sp"
         android:textStyle="bold" />
 
-    <!-- 第二行：地名 · 运营商 (含ASN) (全面居中、清晰易读) -->
+    <!-- 第二行：精简地名 · 运营商 (含ASN) (如: 四川成都 · 中国电信) -->
     <TextView
         android:id="@+id/tv_line2"
         android:layout_width="match_parent"

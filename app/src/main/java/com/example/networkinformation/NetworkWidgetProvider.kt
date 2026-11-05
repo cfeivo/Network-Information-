@@ -10,9 +10,6 @@ import android.os.Build
 import android.widget.RemoteViews
 import android.widget.Toast
 
-/**
- * 桌面小组件 1：极简透明款 (4x2 / 4x1)
- */
 class NetworkWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -44,7 +41,6 @@ class NetworkWidgetProvider : AppWidgetProvider() {
             try {
                 val appWidgetManager = AppWidgetManager.getInstance(context) ?: return
 
-                // 1. 刷新极简透明款
                 val comp1 = ComponentName(context, NetworkWidgetProvider::class.java)
                 val ids1 = appWidgetManager.getAppWidgetIds(comp1)
                 if (ids1 != null && ids1.isNotEmpty()) {
@@ -53,7 +49,6 @@ class NetworkWidgetProvider : AppWidgetProvider() {
                     }
                 }
 
-                // 2. 刷新灵动胶囊款
                 val comp2 = ComponentName(context, NetworkCapsuleWidgetProvider::class.java)
                 val ids2 = appWidgetManager.getAppWidgetIds(comp2)
                 if (ids2 != null && ids2.isNotEmpty()) {
@@ -62,7 +57,6 @@ class NetworkWidgetProvider : AppWidgetProvider() {
                     }
                 }
 
-                // 3. 刷新状态卡片款
                 val comp3 = ComponentName(context, NetworkWeatherWidgetProvider::class.java)
                 val ids3 = appWidgetManager.getAppWidgetIds(comp3)
                 if (ids3 != null && ids3.isNotEmpty()) {
@@ -90,9 +84,9 @@ class NetworkWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.tvWidgetFlag, model.flagEmoji)
 
             val pureLatency = if (model.latencyMs >= 0) "${model.latencyMs}" else "--"
-            views.setTextViewText(R.id.tvWidgetLocationEn, model.locationEn)
+            views.setTextViewText(R.id.tvWidgetLocationEn, model.simplifiedLocation)
 
-            val ispWithLatency = if (model.latencyMs >= 0) "${model.ispName} ·$pureLatency" else model.ispName
+            val ispWithLatency = if (model.latencyMs >= 0) "${model.ispName} · $pureLatency" else model.ispName
             views.setTextViewText(R.id.tvWidgetIsp, ispWithLatency)
 
             val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -125,8 +119,8 @@ class NetworkWidgetProvider : AppWidgetProvider() {
 
             views.setTextViewText(R.id.tvCapsuleFlag, model.flagEmoji)
             views.setTextViewText(R.id.tvCapsuleIp, ipDisplay)
-            views.setTextViewText(R.id.tvCapsuleLatency, pureLatency) // 纯数字无 ms
-            views.setTextViewText(R.id.tvCapsuleLocation, model.locationEn)
+            views.setTextViewText(R.id.tvCapsuleLatency, pureLatency)
+            views.setTextViewText(R.id.tvCapsuleLocation, model.simplifiedLocation)
             views.setTextViewText(R.id.tvCapsuleIsp, model.ispName)
 
             val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -158,16 +152,15 @@ class NetworkWidgetProvider : AppWidgetProvider() {
             val pureLatency = if (model.latencyMs >= 0) "${model.latencyMs}" else "--"
 
             views.setTextViewText(R.id.tvWeatherFlag, model.flagEmoji)
-            views.setTextViewText(R.id.tvWeatherLocation, model.locationEn)
-            views.setTextViewText(R.id.tvWeatherLatency, pureLatency) // 纯数字无 ms
+            views.setTextViewText(R.id.tvWeatherLocation, model.simplifiedLocation)
+            views.setTextViewText(R.id.tvWeatherLatency, pureLatency)
             views.setTextViewText(R.id.tvWeatherIp, ipDisplay)
             views.setTextViewText(R.id.tvWeatherIsp, model.ispName)
 
-            // 动态安全解析可选子控件，彻底杜绝 tvWeatherRoute / tvWeatherProtocol 找不到 ID 引起的编译报错
             try {
                 val protocolId = context.resources.getIdentifier("tvWeatherProtocol", "id", context.packageName)
                 if (protocolId != 0) {
-                    views.setTextViewText(protocolId, "${model.ipVersion} ·${if (model.isDomestic) "国内" else "公网"}")
+                    views.setTextViewText(protocolId, "${model.ipVersion} · ${if (model.isDomestic) "国内" else "公网"}")
                 }
                 val qualityId = context.resources.getIdentifier("tvWeatherQuality", "id", context.packageName)
                 if (qualityId != 0) {
@@ -201,9 +194,6 @@ class NetworkWidgetProvider : AppWidgetProvider() {
     }
 }
 
-/**
- * 桌面小组件 2：灵动胶囊款 (4x1)
- */
 class NetworkCapsuleWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
@@ -222,9 +212,6 @@ class NetworkCapsuleWidgetProvider : AppWidgetProvider() {
     }
 }
 
-/**
- * 桌面小组件 3：状态卡片款 (4x2)
- */
 class NetworkWeatherWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)

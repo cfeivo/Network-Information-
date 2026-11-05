@@ -36,19 +36,16 @@ import java.util.Calendar
  * - 深度联动 FlClash：采用与 Clash 完全相同的纯 HTTP 204 HEAD 握手测速，解决延迟差异过大问题
  * - 挂钟级 5 分钟 / 20 分钟强制定时调度引擎：
  *   1. 状态栏图标严格按小时内的分钟周期强制轮播：
- *      - 每个小时的第 05, 25, 45 分钟 -> 强制显示国家字母代码 (如 US, JP, CN)
- *      - 每个小时的第 10, 30, 50 分钟 -> 强制显示饱满大国旗 (如 🇺🇸, 🇯🇵, 🇨🇳)
- *      - 每个小时的第 15, 35, 55 分钟 -> 强制显示延迟色块九宫格
- *      - 每个小时的第 00, 20, 40 分钟 -> 强制显示超大纯数字延迟 (无 ms)
+ *      - 国内网络模式：强制固定只显示 1:1 绝对正方形中国国旗 (🇨🇳)，绝不轮播为字母/色块/数字！
+ *      - 国外网络模式：
+ *        - 每个小时的第 05, 25, 45 分钟 -> 强制显示国家字母代码 (如 US, JP 等)
+ *        - 每个小时的第 10, 30, 50 分钟 -> 强制显示 1:1 正方形大国旗 (Square Flags 官方库)
+ *        - 每个小时的第 15, 35, 55 分钟 -> 强制显示延迟色块九宫格 (满画幅 188x188)
+ *        - 每个小时的第 00, 20, 40 分钟 -> 强制显示超大纯数字延迟 (无 ms)
  *   2. 数据刷新节奏：
- *      - 每 5 分钟整点：只刷新延迟 (Ping 测速)，不发起庞大的 IP/归属地网络查询，极大节约流量与电量；
+ *      - 每 5 分钟整点：轻量测速，同一 IP 未变动直接复用当前权威数据，绝不无故重新加载或篡改地址；
  *      - 每第 20 分钟整点 (00, 20, 40 分)：触发全量 IP、地址与归属地刷新并测速；
- *      - 重叠时间点 (00, 20, 40 分)：技术串行化处理，先探 IP 位置再测延迟，一次性统一更新，绝对避免冲突与崩溃；
- *   3. 四大例外事件 (立即清除缓存并全量刷新)：
- *      - 首次打开应用 / 服务刚启动
- *      - 明显的网络切换 (物理网卡或代理通道断开/接入)
- *      - 手动点击刷新 (通知栏/小组件/主界面)
- *      - 手机从锁屏或息屏状态恢复到屏幕解锁/点亮瞬间
+ *   3. 自动回补联动：全量刷新或代理接入时，后台自动异步回补历史直连标记中未识别的 IP。
  */
 class NetworkMonitorService : Service() {
 
@@ -103,13 +100,6 @@ class NetworkMonitorService : Service() {
             }
         }
 
-        /**
-         * 根据当前挂钟分钟计算当前应该展示的步进：
-         * - 第 05, 25, 45 分钟 -> 0 (字母)
-         * - 第 10, 30, 50 分钟 -> 1 (国旗)
-         * - 第 15, 35, 55 分钟 -> 2 (色块)
-         * - 第 00, 20, 40 分钟 -> 3 (数字)
-         */
         fun calculateRotationStep(minute: Int): Int {
             val m = minute % 20
             return when {
@@ -121,10 +111,6 @@ class NetworkMonitorService : Service() {
         }
     }
 
-    /**
-     * 屏幕恢复点亮与解锁监听器：
-     * 【强制要求】：从锁屏或息屏状态恢复后，立即清空缓存并同步刷新终端！
-     */
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
@@ -133,9 +119,7 @@ class NetworkMonitorService : Service() {
                     val curMin = Calendar.getInstance().get(Calendar.MINUTE)
                     rotationStep = calculateRotationStep(curMin)
 
-                    // 立即全量重探与测速
                     triggerFullNetworkRefresh(forceClearCache = true)
-                    // 重新对齐主调度器
                     startMasterScheduler(reset = false)
                 }
                 Intent.ACTION_SCREEN_OFF -> {
@@ -145,9 +129,6 @@ class NetworkMonitorService : Service() {
         }
     }
 
-    /**
-     * 监听底层网卡与代理状态变动
-     */
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             triggerDebouncedNetworkRefresh("网络物理连通")
@@ -190,6 +171,7 @@ class NetworkMonitorService : Service() {
             triggerFullNetworkRefresh(forceClearCache = true)
         }
     }
+
     override fun onCreate() {
         super.onCreate()
         isServiceRunning = true
@@ -198,6 +180,7 @@ class NetworkMonitorService : Service() {
         powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
 
         GeoDataManager.triggerBackgroundSync(this)
+        SquareFlagManager.forceMountAndCacheMajorFlags(this)
         createNotificationChannel()
 
         val curMin = Calendar.getInstance().get(Calendar.MINUTE)
@@ -210,7 +193,6 @@ class NetworkMonitorService : Service() {
         registerNetworkCallback()
         registerScreenReceiver()
 
-        // 首次启动应用：立即执行全量刷新并启动 5分钟/20分钟 整点主节拍器
         triggerFullNetworkRefresh(forceClearCache = true)
         startMasterScheduler(reset = true)
     }
@@ -245,7 +227,6 @@ class NetworkMonitorService : Service() {
                 forceUpdateNotification(model, rotationStep)
             }
             ACTION_MANUAL_REFRESH -> {
-                // 手动点击刷新：立即清空缓存并全量重新探测
                 triggerFullNetworkRefresh(forceClearCache = true)
             }
             else -> {
@@ -275,18 +256,6 @@ class NetworkMonitorService : Service() {
         }
     }
 
-    /**
-     * 全局主调度引擎 (Master Periodic Scheduler)
-     * 严格依照真实挂钟秒级对齐：
-     * 1. 状态栏图标轮播周期：
-     *    - 05, 25, 45分 -> 字母
-     *    - 10, 30, 50分 -> 国旗
-     *    - 15, 35, 55分 -> 色块
-     *    - 00, 20, 40分 -> 数字
-     * 2. 数据更新周期：
-     *    - 每 5 分钟整点：只测速刷新延迟，更新色块/数字；
-     *    - 每第 20 分钟整点 (00, 20, 40分)：触发全量 IP 与归属地探测，并串行测速；
-     */
     private fun startMasterScheduler(reset: Boolean = false) {
         if (!isServiceRunning) {
             stopMasterScheduler()
@@ -308,13 +277,11 @@ class NetworkMonitorService : Service() {
                 val second = cal.get(Calendar.SECOND)
                 val millis = cal.get(Calendar.MILLISECOND)
 
-                // 计算到下一个 5 分钟整点 (00, 05, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55 分) 的毫秒差
                 val nextMin = ((minute / 5) + 1) * 5
                 val waitMs = (((nextMin - minute) * 60L - second) * 1000L - millis).coerceIn(1000L, 305000L)
 
                 delay(waitMs)
 
-                // 唤醒到达 5 分钟整点
                 val tickCal = Calendar.getInstance()
                 val curMin = tickCal.get(Calendar.MINUTE)
                 val step = calculateRotationStep(curMin)
@@ -322,7 +289,6 @@ class NetworkMonitorService : Service() {
 
                 val is20MinMark = (curMin % 20 == 0)
 
-                // 息屏或锁屏状态下不发起网络消耗，等待亮屏解锁时瞬间全量触发
                 val isInteractive = powerManager.isInteractive
                 val isLocked = keyguardManager.isKeyguardLocked
                 if (!isInteractive || isLocked) {
@@ -331,11 +297,9 @@ class NetworkMonitorService : Service() {
 
                 try {
                     if (is20MinMark) {
-                        // 第 20 分钟整点 (00, 20, 40分)：全量刷新 IP、地址与测速 (重叠技术串行合并处理，绝不崩溃)
-                        Log.i(TAG, "【第 $curMin 分钟整点】执行每 20 分钟全量 IP/归属地刷新与测速，状态栏步进: $step (数字)")
+                        Log.i(TAG, "【第 $curMin 分钟整点】执行每 20 分钟全量 IP/归属地刷新与测速，状态栏步进: $step")
                         triggerFullNetworkRefresh(forceClearCache = false)
                     } else {
-                        // 每 5 分钟整点 (05, 10, 15, 25, 30, 35, 45, 50, 55分)：只刷新延迟，保持地址与位置不变
                         Log.i(TAG, "【第 $curMin 分钟整点】执行每 5 分钟轻量延迟测速，状态栏步进: $step")
                         refreshLatencyOnly(step)
                     }
@@ -351,29 +315,45 @@ class NetworkMonitorService : Service() {
         masterScheduleJob = null
     }
 
-    /**
-     * 轻量仅测速刷新接口 (每 5 分钟调用，绝不重新拉取 IP 和地址，节约流量)
-     */
     private fun refreshLatencyOnly(step: Int) {
         serviceScope.launch {
             try {
+                val detectedIp = withContext(Dispatchers.IO) {
+                    IpFetcher.quickProbeCurrentIp()
+                }
+
+                val currentInfo: IpInfo
+                if (currentIpInfo != null && !detectedIp.isNullOrBlank() && detectedIp == currentIpInfo?.ip) {
+                    currentInfo = currentIpInfo!!
+                } else if (!detectedIp.isNullOrBlank() && detectedIp != "未连接") {
+                    val cachedRecord = GeoDataManager.getIpSbRecord(this@NetworkMonitorService, detectedIp)
+                    if (cachedRecord != null && GeoDataManager.isQueriedToday(cachedRecord)) {
+                        Log.i(TAG, "【延迟更新联动】同 IP 当日已向 IP.SB 查询过，采用权威缓存: $detectedIp")
+                        currentInfo = GeoDataManager.cacheRecordToIpInfo(cachedRecord)
+                    } else {
+                        Log.i(TAG, "【延迟更新联动】IP 变动或未见当日记录，向 IP.SB 发起全新查询: $detectedIp")
+                        currentInfo = withContext(Dispatchers.IO) {
+                            IpFetcher.fetchIpInfo(this@NetworkMonitorService)
+                        }
+                    }
+                } else {
+                    currentInfo = currentIpInfo ?: getPersistedDisplayModel().let {
+                        IpInfo(it.ip, it.countryCode, it.countryZh, "", "", "", it.ispName, it.apiSource, it.asn)
+                    }
+                }
+
                 val latestRtt = executeProxyAlignedPing()
                 if (latestRtt > 0) {
                     currentRttMs = latestRtt
                 }
-                val currentInfo = currentIpInfo ?: getPersistedDisplayModel().let {
-                    IpInfo(it.ip, it.countryCode, it.countryZh, "", "", "", it.ispName, it.apiSource, it.asn)
-                }
+
                 publishNewInfo(currentInfo, currentRttMs, forcedStep = step)
             } catch (e: Exception) {
-                Log.w(TAG, "轻量测速更新异常: ${e.message}")
+                Log.w(TAG, "测速更新异常: ${e.message}")
             }
         }
     }
-    /**
-     * 全量刷新接口 (每 20 分钟整点 或 四大特殊事件时调用)
-     * 技术串行化处理：先获取 IP 与位置，后通过通道测速，单管道发布，彻底杜绝并发冲突与崩溃！
-     */
+
     private fun triggerFullNetworkRefresh(forceClearCache: Boolean) {
         updateJob?.cancel()
         updateJob = serviceScope.launch {
@@ -383,26 +363,24 @@ class NetworkMonitorService : Service() {
                 }
                 lastFullFetchTime = System.currentTimeMillis()
 
-                // 1. 获取完整 IP、归属地、运营商
                 val newIpInfo = IpFetcher.fetchIpInfo(this@NetworkMonitorService)
 
-                // 2. 紧接着测速对齐延迟
                 val newRtt = executeProxyAlignedPing()
                 if (newRtt > 0) {
                     currentRttMs = newRtt
                 }
 
-                // 3. 统一构建并分发
                 publishNewInfo(newIpInfo, currentRttMs, rotationStep)
+
+                serviceScope.launch {
+                    IpFetcher.resolvePendingIpsIfPossible(this@NetworkMonitorService)
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "全量网络探测异常", e)
             }
         }
     }
 
-    /**
-     * 与 ClashMeta / FlClash 纯 HTTP 204 HEAD 握手时延对齐
-     */
     private suspend fun executeProxyAlignedPing(): Long = withContext(Dispatchers.IO) {
         val prefs = getSharedPreferences("app_settings", Context.MODE_PRIVATE)
         val routeMode = prefs.getInt("route_mode", IpFetcher.MODE_AUTO)
@@ -479,9 +457,6 @@ class NetworkMonitorService : Service() {
         }
     }
 
-    /**
-     * 核心统一分发接口 (Single Source of Truth, SSOT)
-     */
     private fun publishNewInfo(info: IpInfo, rttMs: Long, forcedStep: Int? = null) {
         currentIpInfo = info
         val prefs = getSharedPreferences("app_settings", Context.MODE_PRIVATE)
@@ -492,17 +467,14 @@ class NetworkMonitorService : Service() {
 
         saveDisplayModelToDisk(model)
 
-        // 1. 立即同步刷新通知栏与状态栏 (支持强制步进)
         forceUpdateNotification(model, forcedStep)
 
-        // 2. 立即同步通知主界面
         serviceScope.launch(Dispatchers.Main) {
             try {
                 onModelUpdated?.invoke(model)
             } catch (_: Exception) {}
         }
 
-        // 3. 立即同步刷新全部桌面小组件 (透明款、胶囊款、状态卡片款)
         NetworkWidgetProvider.updateAllWidgets(this, model)
     }
 
@@ -521,22 +493,33 @@ class NetworkMonitorService : Service() {
         val prefs = getSharedPreferences("app_settings", Context.MODE_PRIVATE)
         return prefs.getInt("icon_mode", 4)
     }
+
     /**
      * 构建下拉栏常驻通知与状态栏动态轮播图标
-     * 【优化下拉栏】：去除 [IPv4]、去除右侧占位大国旗，排版纯净对称，大字号科技感
-     * - 第一行：45.89.232.136 · 796 🇯🇵
-     * - 第二行：Tokyo, JP · 绿云VPS (AS3258)
+     * 【通知栏纯净化】：彻底移除 setLargeIcon 重复大图标，恢复纯净双行居中卡片
      */
     private fun buildNotification(model: NetworkDisplayModel, iconMode: Int, step: Int): Notification {
         val effectiveMode = if (iconMode == 4) step else iconMode
+        val prefs = getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+        val routeMode = prefs.getInt("route_mode", IpFetcher.MODE_AUTO)
+
+        // 【绝不动摇的最高铁律】：一旦处于国内网络或国内代码，不管轮换或各种要求，一概强制只显示 1:1 中国国旗！
+        val isChinaDomestic = model.isDomestic ||
+                (model.resolvedCountryCode.uppercase().trim() == "CN") ||
+                (routeMode == IpFetcher.MODE_DOMESTIC)
 
         val smallIconBitmap = try {
-            when (effectiveMode % 4) {
-                0 -> IconHelper.drawTextIcon(model.resolvedCountryCode) // 第 05, 25, 45 分: 两位标准代码 (US, JP, CN, etc.)
-                1 -> IconHelper.drawFlagOrTextIcon(model.flagEmoji, model.resolvedCountryCode) // 第 10, 30, 50 分: 饱满大国旗
-                2 -> IconHelper.drawPingQualityGridIcon(model.latencyMs) // 第 15, 35, 55 分: 延迟九宫格
-                3 -> IconHelper.drawLatencyIcon(model.latencyMs) // 第 00, 20, 40 分: 纯数字超大延迟
-                else -> IconHelper.drawTextIcon(model.resolvedCountryCode)
+            if (isChinaDomestic) {
+                // 国内网络下无视任何模式与轮换，状态栏强制只显示 1:1 绝对正方形中国国旗
+                IconHelper.drawFlagOrTextIcon("", "CN", this)
+            } else {
+                when (effectiveMode % 4) {
+                    0 -> IconHelper.drawTextIcon(model.resolvedCountryCode) // 第 05, 25, 45 分: 两位标准代码 (US, JP, etc.)
+                    1 -> IconHelper.drawFlagOrTextIcon(model.flagEmoji, model.resolvedCountryCode, this) // 第 10, 30, 50 分: 饱满大国旗 (Square Flags 本地库)
+                    2 -> IconHelper.drawPingQualityGridIcon(model.latencyMs) // 第 15, 35, 55 分: 延迟九宫格
+                    3 -> IconHelper.drawLatencyIcon(model.latencyMs) // 第 00, 20, 40 分: 纯数字超大延迟
+                    else -> IconHelper.drawTextIcon(model.resolvedCountryCode)
+                }
             }
         } catch (_: Exception) {
             null
@@ -546,14 +529,13 @@ class NetworkMonitorService : Service() {
         val vpnTag = if (isFlClashVpnActive) " [FlClash]" else ""
         val pureLatency = if (model.latencyMs >= 0) "${model.latencyMs}" else "--"
 
-        // 移除 [IPv4] 与简陋 emoji，极致纯粹科技风
-        val line1Content = if (model.isDomestic && !isFlClashVpnActive) {
+        val line1Content = if (isChinaDomestic && !isFlClashVpnActive) {
             "${model.ip} · 直连"
         } else {
-            "${model.ip} · $pureLatency ${model.flagEmoji}$vpnTag"
+            "${model.ip} · $pureLatency$vpnTag"
         }
 
-        val line2Content = "${model.locationEn} · ${model.ispName}$asnTag"
+        val line2Content = "${model.simplifiedLocation} · ${model.ispName}$asnTag"
 
         val line1Sp = when {
             line1Content.length <= 22 -> 18.5f
@@ -596,6 +578,7 @@ class NetworkMonitorService : Service() {
         }
         val mainPendingIntent = PendingIntent.getActivity(this, 1001, contentIntent, flags)
 
+        // 彻底移除 setLargeIcon 调用，杜绝下拉通知栏右侧多出重复的大图标
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(line1Content)
             .setContentText(line2Content)
@@ -633,6 +616,7 @@ class NetworkMonitorService : Service() {
                 putString("cached_continent", model.continent)
                 putString("cached_loc_zh", model.locationZh)
                 putString("cached_loc_en", model.locationEn)
+                putString("cached_loc_simplified", model.simplifiedLocation)
                 putString("cached_isp", model.ispName)
                 putString("cached_asn", model.asn)
                 putLong("cached_latency_ms", model.latencyMs)
@@ -658,6 +642,7 @@ class NetworkMonitorService : Service() {
                 continent = prefs.getString("cached_continent", "亚洲 (AS)") ?: "亚洲 (AS)",
                 locationZh = prefs.getString("cached_loc_zh", "中国") ?: "中国",
                 locationEn = prefs.getString("cached_loc_en", "China, CN") ?: "China, CN",
+                simplifiedLocation = prefs.getString("cached_loc_simplified", "") ?: (prefs.getString("cached_loc_zh", "中国") ?: "中国"),
                 ispName = prefs.getString("cached_isp", "网络连接") ?: "网络连接",
                 asn = prefs.getString("cached_asn", "") ?: "",
                 latencyMs = prefs.getLong("cached_latency_ms", -1L),

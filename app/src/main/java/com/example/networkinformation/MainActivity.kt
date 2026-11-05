@@ -24,12 +24,6 @@ import com.google.android.material.card.MaterialCardView
 import java.net.Inet4Address
 import java.net.NetworkInterface
 
-/**
- * 主界面 Activity (MainActivity)
- * - 纯响应式 UI：直接绑定并消费来自 NetworkMonitorService 的全局唯一 NetworkDisplayModel
- * - 彻底移除高延迟的网络翻译请求与静态硬编码列表
- * - 主界面、通知栏与桌面小组件数据与格式 100% 同步完全一致
- */
 class MainActivity : AppCompatActivity() {
 
     private lateinit var cardIpInfo: MaterialCardView
@@ -106,16 +100,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun checkAndRequestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(
-                    this,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) != PackageManager.PERMISSION_GRANTED
-            ) {
-                ActivityCompat.requestPermissions(
-                    this,
-                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                    1001
-                )
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
             }
         }
     }
@@ -157,20 +143,14 @@ class MainActivity : AppCompatActivity() {
     private fun setupListeners() {
         btnControlStart.setOnClickListener {
             window.decorView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            if (!NetworkMonitorService.isServiceRunning) {
-                startMonitorService()
-            } else {
-                Toast.makeText(this, "监控服务已在运行中", Toast.LENGTH_SHORT).show()
-            }
+            if (!NetworkMonitorService.isServiceRunning) startMonitorService()
+            else Toast.makeText(this, "监控服务已在运行中", Toast.LENGTH_SHORT).show()
         }
 
         btnControlStop.setOnClickListener {
             window.decorView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            if (NetworkMonitorService.isServiceRunning) {
-                stopMonitorService()
-            } else {
-                Toast.makeText(this, "监控服务当前未运行", Toast.LENGTH_SHORT).show()
-            }
+            if (NetworkMonitorService.isServiceRunning) stopMonitorService()
+            else Toast.makeText(this, "监控服务当前未运行", Toast.LENGTH_SHORT).show()
         }
 
         btnControlRefresh.setOnClickListener {
@@ -309,9 +289,9 @@ class MainActivity : AppCompatActivity() {
 
         tvModeTip.text = when (currentMode) {
             0 -> "状态栏字母模式：显示2位国家/地区代码缩写（如 US / JP / CN）"
-            1 -> "状态栏国旗模式：生动呈现节点所在国家/地区小国旗"
+            1 -> "状态栏国旗模式：生动呈现节点所在国家/地区 1:1 正方形小国旗"
             2 -> "状态栏色块模式：3×3 矩阵动态呈现网络质量"
-            3 -> "状态栏数字模式：双字符延迟大字显示（100ms以内/A为浅绿，B浅蓝，C浅粉，D浅红）"
+            3 -> "状态栏数字模式：双字符延迟大字显示"
             4 -> "状态栏展示模式：国外网络下每5秒轮流展示字母、国旗、色块、数字；国内固定显示中国国旗"
             else -> "状态栏展示模式：国外网络下每5秒轮流展示"
         }
@@ -323,7 +303,9 @@ class MainActivity : AppCompatActivity() {
         adjustRow1Badges(statusText, model.continent, model.countryZh, countryEnWithAbbr, model.flagEmoji)
 
         adjustRow2IpMetric(model)
+
         renderRow3LocationAndIsp(model)
+
         refreshLocalNetworkDisplay(model)
     }
 
@@ -423,30 +405,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderRow3LocationAndIsp(model: NetworkDisplayModel) {
-        val zhPart = model.locationZh
-        val enPart = model.locationEn
+        val locationStr = model.simplifiedLocation
         val ispPart = model.ispName
-
-        val candidateWithIsp = "$zhPart, $enPart · $ispPart"
-        val candidateWithoutIsp = "$zhPart, $enPart"
-
-        tvLocationAndIsp.post {
-            val availableWidth = (tvLocationAndIsp.width - tvLocationAndIsp.paddingLeft - tvLocationAndIsp.paddingRight).toFloat()
-            val paint = tvLocationAndIsp.paint
-
-            val textToSet = if (availableWidth > 0) {
-                if (paint.measureText(candidateWithIsp) <= availableWidth) {
-                    candidateWithIsp
-                } else {
-                    candidateWithoutIsp
-                }
-            } else {
-                val approxWidth = resources.displayMetrics.widthPixels - (16 * 2 + 18 * 2) * resources.displayMetrics.density
-                if (paint.measureText(candidateWithIsp) <= approxWidth) candidateWithIsp else candidateWithoutIsp
-            }
-
-            tvLocationAndIsp.text = textToSet
-        }
+        val textToSet = if (locationStr.isNotBlank()) "$locationStr · $ispPart" else ispPart
+        tvLocationAndIsp.text = textToSet
     }
 
     private fun refreshLocalNetworkDisplay(model: NetworkDisplayModel) {

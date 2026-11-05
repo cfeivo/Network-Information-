@@ -12,8 +12,8 @@ android {
         applicationId = "com.example.networkinformation"
         minSdk = 26
         targetSdk = 37
-        versionCode = 3
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "1.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -37,6 +37,7 @@ dependencies {
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.core.ktx)
     implementation(libs.material)
+    implementation("com.caverock:androidsvg-aar:1.4") // 关键：解码 square-flags 矢量 SVG 并构建本地位图库
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
