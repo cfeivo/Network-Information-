@@ -160,7 +160,7 @@
 
 ## 📦 下载与安装 | Download | Descargas | Загрузки | التنزيل
 
-前往 [Releases 页面](https://github.com/fcen27/Network-Information-/releases) 获取编译好的 APK：
+前往 [Releases 页面](https://github.com/cfeivo/Network-Information-/releases) 获取编译好的 APK：
 
 * **最新版本**：`v1.3`
 * **安装文件**：`NetworkInformation-v1.3.apk`
